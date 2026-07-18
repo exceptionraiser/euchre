@@ -134,10 +134,19 @@
       kitty.classList.add('hidden');
     }
 
-    // Trick area
-    for (let p = 0; p < 4; p++) $('played-' + p).innerHTML = '';
-    for (const t of state.trick) {
-      $('played-' + t.player).appendChild(cardEl(t.card));
+    // Trick area — reconcile so a card already on the table keeps its DOM node
+    // and only a newly played card runs the deal-in animation (avoids re-pulsing
+    // every card on each render).
+    const inTrick = {};
+    for (const t of state.trick) inTrick[t.player] = t.card;
+    for (let p = 0; p < 4; p++) {
+      const slot = $('played-' + p);
+      const card = inTrick[p];
+      const wantId = card ? E.cardId(card) : '';
+      if (slot.dataset.card === wantId) continue; // unchanged — leave it be
+      slot.innerHTML = '';
+      slot.dataset.card = wantId;
+      if (card) slot.appendChild(cardEl(card));
     }
 
     renderHand();
