@@ -282,18 +282,25 @@ html, body {
 
 .trick-area {
   position: absolute;
-  left: 50%; top: 42%;
+  left: 50%; top: 50%;
   transform: translate(-50%, -50%);
-  width: 200px; height: 190px;
+  width: 200px; height: 180px;
   z-index: 2;
 }
 
-.played-slot { position: absolute; }
+/* Each played card is anchored to the centre of the table and nudged toward
+   the seat that played it, forming a tight diamond that never reaches the
+   opponents' cards. --tx/--ty are the per-seat offsets from centre. */
+.played-slot {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(calc(-50% + var(--tx, 0px)), calc(-50% + var(--ty, 0px))) rotate(var(--rot, 0deg));
+}
 .played-slot .card { animation: playIn .22s ease-out; box-shadow: 0 3px 8px rgba(0,0,0,.45); }
-.slot-0 { left: 50%; bottom: 0;  transform: translateX(-50%); }
-.slot-2 { left: 50%; top: 0;     transform: translateX(-50%) ; }
-.slot-1 { left: 0;   top: 50%;   transform: translateY(-50%) rotate(-6deg); }
-.slot-3 { right: 0;  top: 50%;   transform: translateY(-50%) rotate(6deg); }
+.slot-0 { --ty: 52px; }                 /* South (you) */
+.slot-2 { --ty: -52px; }                /* North (partner) */
+.slot-1 { --tx: -58px; --rot: -6deg; }  /* West */
+.slot-3 { --tx: 58px;  --rot: 6deg; }   /* East */
 
 @keyframes playIn {
   from { transform: scale(1.25); opacity: .4; }
@@ -568,6 +575,10 @@ html, body {
     --hand-card-h: 112px;
   }
   .trick-area { width: 260px; height: 240px; }
+  .slot-0 { --ty: 64px; }
+  .slot-2 { --ty: -64px; }
+  .slot-1 { --tx: -72px; }
+  .slot-3 { --tx: 72px; }
   .hand .card { margin: 0 -4px; }
 }
 
