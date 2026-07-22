@@ -226,6 +226,18 @@
 
   function hideTableMsg() { $('table-msg').classList.add('hidden'); }
 
+  function coachSay(text) {
+    const el = $('coach');
+    el.textContent = text || '';
+    el.classList.toggle('hidden', !(settings.coach && text));
+  }
+
+  function coachClear() {
+    const el = $('coach');
+    el.textContent = '';
+    el.classList.add('hidden');
+  }
+
   /* ---------------- bid panel ---------------- */
 
   function renderBidPanel() {
@@ -382,6 +394,7 @@
     showScreen('game');
     clearBubbles();
     hideTableMsg();
+    coachClear();
     render();
     delay(600, step);
   }
@@ -389,6 +402,7 @@
   function startHandUI() {
     clearBubbles();
     hideTableMsg();
+    coachClear();
     discardMode = false;
     handStatsCounted = false;
     render();
@@ -453,25 +467,33 @@
     }
   }
 
+  // Extra reading time between actions when coach mode is on.
+  function coachGap(base) {
+    if (!settings.coach) return base;
+    return base + (base >= 1000 ? 1500 : 1000);
+  }
+
+  function commitPlay(p, card) {
+    if (settings.coach) coachSay(E.explainPlay(state, p, card));
+    const result = E.playCard(state, p, card);
+    if (result !== 'next' && settings.coach) coachSay(E.explainTrick(state));
+    save();
+    render();
+    if (result === 'next') delay(coachGap(speed().ai), step);
+    else delay(coachGap(speed().trick), finishTrick);
+  }
+
   function aiPlay() {
     const p = state.turn;
     const card = E.aiChoosePlay(state, p);
-    const result = E.playCard(state, p, card);
-    save();
-    render();
-    if (result === 'next') delay(speed().ai, step);
-    else delay(speed().trick, finishTrick);
+    commitPlay(p, card);
   }
 
   function onHumanPlay(card) {
     if (state.phase !== 'play' || state.turn !== 0) return;
     const legal = E.legalPlays(state.hands[0], state.trick, state.trump);
     if (!legal.some((c) => E.sameCard(c, card))) return;
-    const result = E.playCard(state, 0, card);
-    save();
-    render();
-    if (result === 'next') delay(speed().ai, step);
-    else delay(speed().trick, finishTrick);
+    commitPlay(0, card);
   }
 
   function finishTrick() {
@@ -597,6 +619,7 @@
     setSegmented('set-speed', settings.animSpeed);
     $('set-stick').checked = !!settings.stickTheDealer;
     $('set-alone').checked = settings.allowAlone !== false;
+    $('set-coach').checked = !!settings.coach;
   }
 
   function setSegmented(id, val) {
@@ -698,6 +721,12 @@
     $('set-alone').addEventListener('change', (e) => {
       settings.allowAlone = e.target.checked;
       Storage.saveSettings(settings);
+    });
+    $('set-coach').addEventListener('change', (e) => {
+      settings.coach = e.target.checked;
+      Storage.saveSettings(settings);
+      if (state) state.settings.coach = settings.coach; // takes effect in the current game
+      if (!settings.coach) coachClear();
     });
 
     $('btn-reset-stats').addEventListener('click', () => {

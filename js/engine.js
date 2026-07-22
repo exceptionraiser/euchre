@@ -302,6 +302,84 @@
     return chooseDiscardPlay(legal, trump);
   }
 
+  /* ---------------- Coach / teaching explanations ---------------- */
+
+  // Human-readable card name, flagging the bowers.
+  function cardLabel(card, trump) {
+    let n = card.rank + SUIT_CHAR[card.suit];
+    if (trump) {
+      if (isRightBower(card, trump)) n += ' (right bower)';
+      else if (isLeftBower(card, trump)) n += ' (left bower)';
+    }
+    return n;
+  }
+
+  // Explain, in plain English, why `card` is being played. Call BEFORE the card
+  // is played (uses the current trick, before the card is appended). Because the
+  // engine only ever plays legal cards, a card that doesn't follow the led suit
+  // means the player is void in it.
+  function explainPlay(state, player, card) {
+    const trump = state.trump;
+    const trick = state.trick;
+    const isYou = player === 0;
+    const S = isYou ? 'You' : state.names[player];       // sentence-start subject
+    const s = isYou ? 'you' : state.names[player];        // mid-sentence subject
+    const v = (base) => (isYou ? base : base === 'have' ? 'has' : base + 's');
+    const poss = isYou ? 'your' : 'their';
+    const cn = cardLabel(card, trump);
+    const eff = effectiveSuit(card, trump);
+    const isTrump = trump && eff === trump;
+
+    if (!trick.length) {
+      if (isRightBower(card, trump)) return `${S} ${v('lead')} the ${cn}, the highest trump, to pull out the opponents' trumps.`;
+      if (isLeftBower(card, trump)) return `${S} ${v('lead')} the ${cn}, the second-highest trump, to draw out trumps.`;
+      if (isTrump) return `${S} ${v('lead')} a trump, the ${cn}, to draw out the other trumps.`;
+      if (card.rank === 'A') return `${S} ${v('lead')} the ${cn}, a strong off-suit card that often wins the trick.`;
+      return `${S} ${v('lead')} a low ${SUIT_NAME[card.suit]} (${cn}), holding back stronger cards.`;
+    }
+
+    const led = effectiveSuit(trick[0].card, trump);
+    const winnerSoFar = trickWinner(trick, trump);
+    const winningCard = trick.find((t) => t.player === winnerSoFar).card;
+    const winName = cardLabel(winningCard, trump);
+    const ledName = SUIT_NAME[led];
+    const partnerWinning = winnerSoFar === partnerOf(player);
+    const follows = eff === led;
+    const beats = cardPower(card, trump, led) > cardPower(winningCard, trump, led);
+
+    if (follows) {
+      if (partnerWinning) return `${S} ${v('follow')} ${ledName} with a low ${cn}, since ${poss} partner already has the trick won.`;
+      if (beats) return `${S} ${v('follow')} ${ledName} with the ${cn} to take the lead.`;
+      return `${S} must follow ${ledName}, playing the ${cn} under the ${winName}.`;
+    }
+    if (isTrump) {
+      if (beats) return `Out of ${ledName}, ${s} ${v('trump')} in with the ${cn} to win the trick.`;
+      return `Out of ${ledName}, ${s} ${v('trump')} with the ${cn}, but it can't beat the ${winName}.`;
+    }
+    if (partnerWinning) return `Out of ${ledName}, ${s} ${v('discard')} the ${cn} — ${poss} partner already has the trick.`;
+    return `Out of ${ledName}, ${s} ${v('throw')} off the ${cn}, saving trumps and aces.`;
+  }
+
+  // Explain why the winner took the trick. Call after the trick completes
+  // (uses state.lastTrick / state.lastTrickWinner).
+  function explainTrick(state) {
+    const trump = state.trump;
+    const trick = state.lastTrick || state.trick;
+    const winner = state.lastTrickWinner;
+    const led = effectiveSuit(trick[0].card, trump);
+    const winCard = trick.find((t) => t.player === winner).card;
+    const isYou = winner === 0;
+    const S = isYou ? 'You' : state.names[winner];
+    const w = isYou ? 'win' : 'wins';
+    const cn = cardLabel(winCard, trump);
+    if (trump && effectiveSuit(winCard, trump) === trump) {
+      if (isRightBower(winCard, trump)) return `${S} ${w} the trick with the ${cn} — the highest trump in the deck.`;
+      if (isLeftBower(winCard, trump)) return `${S} ${w} the trick with the ${cn} — the second-highest trump.`;
+      return `${S} ${w} the trick with the ${cn}, the highest trump played.`;
+    }
+    return `${S} ${w} the trick with the ${cn} — the highest ${SUIT_NAME[led]}, since no trump was played.`;
+  }
+
   /* ---------------- Game state machine ---------------- */
 
   const DEFAULT_SETTINGS = {
@@ -311,6 +389,7 @@
     targetScore: 10,
     animSpeed: 'normal',
     sound: true,
+    coach: false,
   };
 
   const PLAYER_NAMES = ['You', 'Kate', 'Alex', 'Sam'];
@@ -527,6 +606,7 @@
     isRightBower, isLeftBower, effectiveSuit, cardPower,
     trickWinner, legalPlays, sortHand, partnerOf, teamOf,
     handStrength, aiBidRound1, aiBidRound2, chooseDiscard, aiChoosePlay,
+    cardLabel, explainPlay, explainTrick,
     DEFAULT_SETTINGS, PLAYER_NAMES,
     newGame, deal, bidPass, bidOrderUp, bidCallSuit, dealerDiscard,
     playCard, collectTrick, scoreHand, nextHand, redeal, nextActive, startPlay,
