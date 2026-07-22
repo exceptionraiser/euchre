@@ -83,6 +83,7 @@
 
   function render() {
     if (!state) return;
+    $('screen-game').classList.toggle('coach-on', !!settings.coach);
     // HUD
     $('score-us').textContent = state.score[0];
     $('score-them').textContent = state.score[1];
@@ -170,6 +171,16 @@
     const myTurnToPlay = state.phase === 'play' && state.turn === 0 && state.sittingOut !== 0;
     const legal = myTurnToPlay ? E.legalPlays(state.hands[0], state.trick, state.trump) : [];
 
+    // Coach mode: suggest a play on your turn and highlight the card.
+    let suggestedId = null;
+    if (myTurnToPlay && settings.coach) {
+      const rec = E.suggestPlay(state);
+      if (rec && rec.card) {
+        suggestedId = E.cardId(rec.card);
+        coachSay(rec.text);
+      }
+    }
+
     if (discardMode) {
       hint.textContent = 'Tap a card to discard';
       hint.classList.remove('hidden');
@@ -188,6 +199,7 @@
         el.classList.toggle('playable', ok);
         el.classList.toggle('disabled', !ok);
         if (ok) el.addEventListener('click', () => onHumanPlay(card));
+        if (suggestedId && E.cardId(card) === suggestedId) el.classList.add('suggested');
       }
       handBox.appendChild(el);
     });
@@ -291,6 +303,7 @@
   function onBidPass() {
     if (!(state.phase === 'bid1' || state.phase === 'bid2') || state.bidTurn !== 0) return;
     bubble(0, 'Pass');
+    if (settings.coach) coachSay(E.explainBid(state, 0, { call: false, round: state.bidRound }));
     const result = E.bidPass(state, 0);
     afterBidStep(result);
   }
@@ -300,6 +313,7 @@
     const alone = settings.allowAlone !== false && $('alone-check').checked;
     if (state.phase === 'bid1') {
       bubble(0, (state.dealer === 0 ? 'Pick it up' : 'Order it up') + (alone ? ' — alone!' : ''));
+      if (settings.coach) coachSay(E.explainBid(state, 0, { call: true, alone: alone, round: 1 }));
       const r = E.bidOrderUp(state, 0, alone);
       announceTrump();
       afterTrumpNamed(r);
@@ -307,6 +321,7 @@
       const suit = $('bid-suits').dataset.selected;
       if (!suit) { tableMsg('Choose a suit first', 900); return; }
       bubble(0, E.SUIT_NAME[suit] + (alone ? ' — alone!' : ''));
+      if (settings.coach) coachSay(E.explainBid(state, 0, { call: true, alone: alone, suit: suit, round: 2 }));
       const r = E.bidCallSuit(state, 0, suit, alone);
       announceTrump();
       afterTrumpNamed(r);
@@ -355,7 +370,7 @@
     render();
     if (result === 'round2') {
       tableMsg('Everyone passed — pick a suit or pass again', speed().msg);
-      delay(speed().ai, step);
+      delay(coachGap(speed().ai), step);
     } else if (result === 'redeal') {
       tableMsg('Everyone passed — throwing the hand in', speed().msg);
       delay(speed().msg, () => {
@@ -364,7 +379,7 @@
         startHandUI();
       });
     } else {
-      delay(speed().ai, step);
+      delay(coachGap(speed().ai), step);
     }
   }
 
@@ -417,7 +432,7 @@
 
     if (state.phase === 'bid1' || state.phase === 'bid2') {
       if (state.bidTurn === 0) return; // wait for human via panel
-      delay(speed().ai, aiBid);
+      delay(coachGap(speed().ai), aiBid);
       return;
     }
 
@@ -444,11 +459,13 @@
       const bid = E.aiBidRound1(state, p);
       if (bid.call) {
         bubble(p, (p === state.dealer ? 'Pick it up' : 'Order it up') + (bid.alone ? ' — alone!' : ''));
+        if (settings.coach) coachSay(E.explainBid(state, p, { call: true, alone: bid.alone, round: 1 }));
         const r = E.bidOrderUp(state, p, bid.alone);
         announceTrump();
         afterTrumpNamed(r);
       } else {
         bubble(p, 'Pass');
+        if (settings.coach) coachSay(E.explainBid(state, p, { call: false, round: 1 }));
         afterBidStep(E.bidPass(state, p));
       }
       return;
@@ -458,11 +475,13 @@
     const bid = E.aiBidRound2(state, p, stuck);
     if (bid.call) {
       bubble(p, E.SUIT_NAME[bid.suit] + (bid.alone ? ' — alone!' : ''));
+      if (settings.coach) coachSay(E.explainBid(state, p, { call: true, alone: bid.alone, suit: bid.suit, round: 2 }));
       const r = E.bidCallSuit(state, p, bid.suit, bid.alone);
       announceTrump();
       afterTrumpNamed(r);
     } else {
       bubble(p, 'Pass');
+      if (settings.coach) coachSay(E.explainBid(state, p, { call: false, round: 2 }));
       afterBidStep(E.bidPass(state, p));
     }
   }

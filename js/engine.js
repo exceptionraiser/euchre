@@ -380,6 +380,98 @@
     return `${S} ${w} the trick with the ${cn} — the highest ${SUIT_NAME[led]}, since no trump was played.`;
   }
 
+  // Notable strengths of `hand` if `suit` were trump, as short phrases.
+  function trumpStrengths(hand, suit, extraCard) {
+    const cards = extraCard ? hand.concat([extraCard]) : hand;
+    const trumps = cards.filter((c) => effectiveSuit(c, suit) === suit);
+    const hasRight = trumps.some((c) => isRightBower(c, suit));
+    const hasLeft = trumps.some((c) => isLeftBower(c, suit));
+    const offAces = cards.filter((c) => c.rank === 'A' && effectiveSuit(c, suit) !== suit).length;
+    const held = {};
+    for (const c of cards) held[effectiveSuit(c, suit)] = true;
+    let voids = 0;
+    for (const su of SUITS) if (su !== suit && !held[su]) voids++;
+    const parts = [];
+    if (hasRight) parts.push('the right bower');
+    if (hasLeft) parts.push('the left bower');
+    const plain = trumps.length - (hasRight ? 1 : 0) - (hasLeft ? 1 : 0);
+    if (plain > 0 && (hasRight || hasLeft)) parts.push(`${plain} more trump${plain > 1 ? 's' : ''}`);
+    else if (!hasRight && !hasLeft && trumps.length > 0) parts.push(`${trumps.length} trump${trumps.length > 1 ? 's' : ''}`);
+    if (offAces) parts.push(`${offAces} off-suit ace${offAces > 1 ? 's' : ''}`);
+    if (voids) parts.push(voids === 1 ? 'a void suit' : `${voids} void suits`);
+    return { parts, count: trumps.length, hasRight, hasLeft, offAces, voids };
+  }
+
+  // Explain a bidding decision. decision = {call, alone, suit, round}.
+  function explainBid(state, player, decision) {
+    const isYou = player === 0;
+    const S = isYou ? 'You' : state.names[player];
+    const round = decision.round;
+    const suit = round === 1 ? state.upcard.suit : decision.suit;
+    const suitName = SUIT_NAME[suit];
+    const isDealer = player === state.dealer;
+    // Round 1 the dealer would pick up the upcard, so credit that card.
+    const extra = round === 1 && isDealer ? state.upcard : null;
+    const str = trumpStrengths(state.hands[player], suit, extra);
+
+    if (!decision.call) {
+      const weak = [];
+      weak.push(str.count === 0 ? `no ${suitName.toLowerCase()}` : `only ${str.count} ${suitName.toLowerCase()}`);
+      if (!str.hasRight && !str.hasLeft) weak.push('no bowers');
+      else if (!str.offAces) weak.push('little outside support');
+      const pass = isYou ? 'pass' : 'passes';
+      const teamNote = round === 1 && teamOf(player) === teamOf(state.dealer) && !isDealer
+        ? ' (ordering up would only arm the dealer)' : '';
+      return `${S} ${pass}${teamNote} — ${weak.slice(0, 2).join(' and ')}, not enough to name trump.`;
+    }
+
+    const strengths = str.parts.length ? str.parts.join(', ') : `${str.count} ${suitName.toLowerCase()}`;
+    let lead;
+    if (round === 1 && isDealer) lead = `${S} ${isYou ? 'pick' : 'picks'} up the ${cardLabel(state.upcard, suit)}`;
+    else if (round === 1) lead = `${S} ${isYou ? 'order' : 'orders'} up ${suitName}`;
+    else lead = `${S} ${isYou ? 'name' : 'names'} ${suitName} trump`;
+    const alone = decision.alone ? ` — strong enough to ${isYou ? 'go' : 'go'} alone!` : '.';
+    return `${lead} with ${strengths}${alone}`;
+  }
+
+  // Suggest the human's (player 0) strongest play, with imperative advice.
+  function suggestPlay(state) {
+    const card = aiChoosePlay(state, 0);
+    const trump = state.trump;
+    const trick = state.trick;
+    const cn = cardLabel(card, trump);
+    const eff = effectiveSuit(card, trump);
+    const isTrump = trump && eff === trump;
+    let why;
+    if (!trick.length) {
+      if (isRightBower(card, trump)) why = `lead the ${cn} to pull out the opponents' trumps`;
+      else if (isTrump) why = `lead a trump (${cn}) to draw out trumps`;
+      else if (card.rank === 'A') why = `lead the ${cn}, a strong card that often wins`;
+      else why = `lead a low ${SUIT_NAME[card.suit]} (${cn}) and hold your stronger cards`;
+    } else {
+      const led = effectiveSuit(trick[0].card, trump);
+      const winnerSoFar = trickWinner(trick, trump);
+      const winningCard = trick.find((t) => t.player === winnerSoFar).card;
+      const partnerWinning = winnerSoFar === partnerOf(0);
+      const follows = eff === led;
+      const beats = cardPower(card, trump, led) > cardPower(winningCard, trump, led);
+      const ledName = SUIT_NAME[led];
+      if (follows) {
+        if (partnerWinning) why = `follow ${ledName} with a low ${cn} — your partner already has the trick`;
+        else if (beats) why = `play the ${cn} to take the lead`;
+        else why = `follow ${ledName} with the ${cn} — you can't beat the ${cardLabel(winningCard, trump)}`;
+      } else if (isTrump) {
+        if (beats) why = `trump in with the ${cn} to win the trick`;
+        else why = `play the ${cn}`;
+      } else if (partnerWinning) {
+        why = `throw a low ${cn} — your partner has the trick`;
+      } else {
+        why = `throw off the ${cn} and keep your trumps`;
+      }
+    }
+    return { card: card, text: 'Hint: ' + why + '.' };
+  }
+
   /* ---------------- Game state machine ---------------- */
 
   const DEFAULT_SETTINGS = {
@@ -606,7 +698,7 @@
     isRightBower, isLeftBower, effectiveSuit, cardPower,
     trickWinner, legalPlays, sortHand, partnerOf, teamOf,
     handStrength, aiBidRound1, aiBidRound2, chooseDiscard, aiChoosePlay,
-    cardLabel, explainPlay, explainTrick,
+    cardLabel, explainPlay, explainTrick, explainBid, suggestPlay, trumpStrengths,
     DEFAULT_SETTINGS, PLAYER_NAMES,
     newGame, deal, bidPass, bidOrderUp, bidCallSuit, dealerDiscard,
     playCard, collectTrick, scoreHand, nextHand, redeal, nextActive, startPlay,

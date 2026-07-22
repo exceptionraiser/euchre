@@ -416,6 +416,14 @@ html, body {
 .hand .card.playable:hover,
 .hand .card.playable:active { transform: translateY(-14px); box-shadow: 0 8px 16px rgba(0,0,0,.5); z-index: 5; }
 .hand .card.disabled { opacity: .45; }
+.hand .card.suggested {
+  box-shadow: 0 0 0 3px var(--gold), 0 6px 14px rgba(0,0,0,.5);
+  animation: suggestPulse 1.4s ease-in-out infinite;
+}
+@keyframes suggestPulse {
+  0%, 100% { box-shadow: 0 0 0 3px var(--gold), 0 6px 14px rgba(0,0,0,.5); }
+  50% { box-shadow: 0 0 0 3px var(--gold), 0 0 14px 4px rgba(243,193,75,.7), 0 6px 14px rgba(0,0,0,.5); }
+}
 
 /* ---- Bid panel ---- */
 
@@ -424,6 +432,12 @@ html, body {
   left: 50%;
   bottom: calc(var(--hand-card-h) + 46px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
+}
+/* Lift the bid panel clear of the coach banner when coach mode is on. */
+#screen-game.coach-on #bid-panel {
+  bottom: calc(var(--hand-card-h) + 112px + env(safe-area-inset-bottom));
+}
+.panel {
   width: min(92vw, 340px);
   background: rgba(10, 24, 16, .94);
   border-radius: 16px;
