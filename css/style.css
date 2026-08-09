@@ -106,6 +106,7 @@ html, body {
   cursor: pointer;
 }
 .btn:active { transform: translateY(1px); filter: brightness(1.1); }
+a.btn { display: block; text-align: center; text-decoration: none; }
 .btn-primary { background: linear-gradient(#ffd35e, #e8a825); color: #4a3403; }
 .btn-danger { background: linear-gradient(#e26a5a, #c74a3a); }
 

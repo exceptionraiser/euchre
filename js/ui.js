@@ -13,6 +13,19 @@
 
   let state = null;              // engine state
   let settings = Storage.loadSettings();
+
+  // Game events for add-on modules (campaign, progression). Modules listen via
+  // document.addEventListener('euchre:gameOver', ...) and must never reach into
+  // engine/ui internals directly.
+  function emit(name, detail) {
+    document.dispatchEvent(new CustomEvent(name, { detail }));
+  }
+
+  // Public surface for add-on modules. Populated at the bottom of this file;
+  // modules may also assign api.onConfiguredGameOver to own the end-of-game UI
+  // for games they started via startConfiguredGame.
+  const api = { onConfiguredGameOver: null };
+  window.EuchreUI = api;
   let stats = Storage.loadStats();
   let timer = null;              // pending AI/flow timeout
   let flowToken = 0;             // invalidates stale timeouts
@@ -46,7 +59,7 @@
 
   /* ---------------- screens ---------------- */
 
-  const screens = ['menu', 'game', 'settings', 'stats', 'help'];
+  const screens = ['menu', 'game', 'settings', 'stats', 'help', 'campaign', 'profile'];
   let backTarget = 'menu';
 
   function showScreen(name) {
@@ -106,13 +119,19 @@
       $('dealer-' + p).classList.toggle('hidden', state.dealer !== p);
     }
 
-    // Opponent card backs + active glow + sitting out
+    // Opponent card backs + names + active glow + sitting out
     for (let p = 1; p < 4; p++) {
       const box = $('back-' + p);
       box.innerHTML = '';
       const n = state.hands[p].length;
       for (let i = 0; i < n; i++) box.appendChild(backEl());
       const seat = $('seat-' + p);
+      // Campaign games use themed opponent names; keep the labels in sync.
+      const nameEl = seat.querySelector('.seat-name');
+      if (nameEl && nameEl.textContent !== state.names[p]) {
+        nameEl.textContent = state.names[p];
+        $('avatar-' + p).textContent = state.names[p].charAt(0).toUpperCase();
+      }
       seat.classList.toggle('sitting-out', state.sittingOut === p);
       seat.classList.toggle('active', isActingPlayer(p));
     }
@@ -389,11 +408,32 @@
     cancelFlow();
     settings = Storage.loadSettings();
     state = E.newGame(settings);
+    state.gameConfig = null;
     handStatsCounted = false;
     discardMode = false;
     E.deal(state);
     save();
     showScreen('game');
+    emit('euchre:gameStart', { config: null });
+    startHandUI();
+  }
+
+  // Start a game with per-game rule overrides (used by campaign mode).
+  // cfg = { id, label, rules: {difficulty, targetScore, stickTheDealer, allowAlone},
+  //         names: [optional 4 display names, index 0 = you], ...anything else }
+  // cfg round-trips through save/resume and is echoed in every game event.
+  function startConfiguredGame(cfg) {
+    cancelFlow();
+    settings = Object.assign({}, Storage.loadSettings(), (cfg && cfg.rules) || {});
+    state = E.newGame(settings);
+    state.gameConfig = cfg || null;
+    if (cfg && Array.isArray(cfg.names) && cfg.names.length === 4) state.names = cfg.names.slice();
+    handStatsCounted = false;
+    discardMode = false;
+    E.deal(state);
+    save();
+    showScreen('game');
+    emit('euchre:gameStart', { config: state.gameConfig });
     startHandUI();
   }
 
@@ -404,7 +444,9 @@
     state = saved;
     settings = Object.assign({}, Storage.loadSettings(), state.settings);
     state.settings = settings;
-    handStatsCounted = false;
+    // A game saved on the hand-result overlay already counted that hand's stats
+    // (and emitted its events) before saving — don't count it again on resume.
+    handStatsCounted = state.phase === 'handEnd' || state.phase === 'gameOver' || !!state.gameOver;
     discardMode = state.phase === 'discard' && state.dealer === 0;
     showScreen('game');
     clearBubbles();
@@ -535,6 +577,19 @@
   function recordHandStats() {
     if (handStatsCounted || !state.handResult) return;
     handStatsCounted = true;
+    emit('euchre:handEnd', {
+      result: state.handResult,
+      score: state.score.slice(),
+      config: state.gameConfig || null,
+    });
+    if (state.gameOver) {
+      emit('euchre:gameOver', {
+        winner: state.winner,
+        won: state.winner === 0,
+        score: state.score.slice(),
+        config: state.gameConfig || null,
+      });
+    }
     const r = state.handResult;
     stats.handsPlayed++;
     if (r.makerTeam === 0) {
@@ -597,6 +652,16 @@
 
   function showGameOver() {
     Storage.clearGame();
+    // Configured (campaign) games can take over the end-of-game UI.
+    if (state.gameConfig && typeof api.onConfiguredGameOver === 'function') {
+      api.onConfiguredGameOver({
+        winner: state.winner,
+        won: state.winner === 0,
+        score: state.score.slice(),
+        config: state.gameConfig,
+      });
+      return;
+    }
     const won = state.winner === 0;
     showOverlay(
       won ? '🏆 You win!' : 'You lose',
@@ -760,6 +825,15 @@
 
     showScreen('menu');
   }
+
+  Object.assign(api, {
+    startGame: startNewGame,
+    startConfiguredGame,
+    resumeGame,
+    showScreen,
+    // Read-only peek for modules that need names/score display; do not mutate.
+    getState: () => state,
+  });
 
   document.addEventListener('DOMContentLoaded', init);
 })();
