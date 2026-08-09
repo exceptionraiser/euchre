@@ -1,12 +1,23 @@
 /* Service worker: cache the app shell so Euchre plays fully offline. */
-const CACHE = 'euchre-v1';
+const CACHE = 'euchre-v2';
 const ASSETS = [
   '.',
   'index.html',
   'css/style.css',
+  'css/campaign.css',
+  'css/progression.css',
+  'css/site.css',
   'js/engine.js',
   'js/storage.js',
   'js/ui.js',
+  'js/campaign.js',
+  'js/progression.js',
+  'pricing.html',
+  'learn/index.html',
+  'learn/how-to-play.html',
+  'learn/going-alone.html',
+  'learn/stick-the-dealer.html',
+  'learn/bidding-strategy.html',
   'manifest.webmanifest',
   'icon.svg',
   'icon-192.png',

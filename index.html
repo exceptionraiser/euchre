@@ -12,6 +12,8 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/campaign.css">
+  <link rel="stylesheet" href="css/progression.css">
 </head>
 <body>
 
@@ -30,9 +32,12 @@
       <div class="menu-buttons">
         <button id="btn-resume" class="btn btn-primary hidden">Resume Game</button>
         <button id="btn-new-game" class="btn btn-primary">New Game</button>
+        <button id="btn-campaign" class="btn">Campaign</button>
+        <button id="btn-profile" class="btn">Profile &amp; Badges</button>
         <button id="btn-stats" class="btn">Statistics</button>
         <button id="btn-settings" class="btn">Settings</button>
         <button id="btn-help" class="btn">How to Play</button>
+        <a id="btn-learn" class="btn btn-link" href="learn/">Learn Euchre</a>
       </div>
       <p class="menu-footer">Progress is saved automatically on this device.</p>
     </div>
@@ -130,6 +135,12 @@
     </div>
   </div>
 
+  <!-- ============ CAMPAIGN SCREEN (rendered by js/campaign.js) ============ -->
+  <div id="screen-campaign" class="screen hidden"></div>
+
+  <!-- ============ PROFILE SCREEN (rendered by js/progression.js) ============ -->
+  <div id="screen-profile" class="screen hidden"></div>
+
   <!-- ============ SETTINGS SCREEN ============ -->
   <div id="screen-settings" class="screen hidden">
     <div class="page">
@@ -224,6 +235,8 @@
   <script src="js/engine.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/campaign.js"></script>
+  <script src="js/progression.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
