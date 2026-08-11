@@ -242,6 +242,14 @@
       window.addEventListener('load', function () {
         navigator.serviceWorker.register('sw.js').catch(function () { /* offline support unavailable */ });
       });
+      // When an updated service worker takes over an already-controlled page,
+      // reload once so the fresh version shows immediately (game state is
+      // auto-saved, so a reload is always safe).
+      var hadController = !!navigator.serviceWorker.controller;
+      var reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (hadController && !reloaded) { reloaded = true; location.reload(); }
+      });
     }
   </script>
 </body>
